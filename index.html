@@ -303,6 +303,7 @@
           <button type="button" class="sort-btn" data-sort="date">Date</button>
           <button type="button" class="sort-btn" data-sort="category">Category</button>
           <button type="button" class="sort-btn" data-sort="amount">Amount</button>
+          <button type="button" id="spending-add" class="add-btn" aria-label="Add spending" title="Add spending (N)"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </div>
         <p id="spending-message" class="hint" role="status" aria-live="polite"></p>
         <div id="spending-scroll" class="spending-scroll">
@@ -311,7 +312,6 @@
           <p id="spending-empty" class="empty">No entries for these filters</p>
         </div>
       </section>
-      <button type="button" id="spending-add" class="fab" aria-label="Add spending" title="Add spending (N)"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
       <dialog id="spending-dialog" class="sheet" aria-labelledby="spending-sheet-title">
         <div class="sheet-body">
           <form id="spending-form" autocomplete="off" novalidate>

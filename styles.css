@@ -443,7 +443,7 @@ body:has(dialog[open]) { overflow: hidden; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 0.85rem;
 }
 .spending-scroll .empty { padding-top: 0.85rem; }
-.spending-items { margin: 0; padding-bottom: 4.5rem; }
+.spending-items { margin: 0; padding-bottom: 0.25rem; }
 /* Two lines per entry: name and category on the left, amount and actions on the right. */
 .spending-items li:not(.group-row) {
   grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name cost actions" "detail cost actions";
@@ -472,12 +472,12 @@ body:has(dialog[open]) { overflow: hidden; }
 @keyframes spending-slide-next { from { opacity: 0.3; transform: translateX(1.5rem); } to { opacity: 1; transform: none; } }
 @keyframes spending-slide-prev { from { opacity: 0.3; transform: translateX(-1.5rem); } to { opacity: 1; transform: none; } }
 
-.fab {
-  position: fixed; z-index: 3; width: 3.4rem; height: 3.4rem; padding: 0; border-radius: 50%;
-  right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom));
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.28);
+/* Add lives in the sort row, which never scrolls, so it can't cover entries or collide with Safari's toolbar. */
+.add-btn {
+  margin-left: auto; width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 50%; flex: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
 }
-.fab .icon { width: 1.6rem; height: 1.6rem; }
+.add-btn .icon { width: 1.4rem; height: 1.4rem; }
 
 .sheet {
   width: 100%; max-width: 32rem; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0;
@@ -514,12 +514,12 @@ body:has(dialog[open]) { overflow: hidden; }
 .sheet-actions button { flex: 1 1 auto; }
 @media (min-width: 44rem) {
   .sheet { margin: auto; border-radius: var(--radius); box-shadow: 0 10px 40px rgb(0 0 0 / 0.3); }
-  .fab { right: max(1rem, calc(50% - 20rem + 0.75rem)); }
   .spending-bar { grid-template-columns: auto minmax(0, 11rem) auto minmax(0, 1fr); }
   .spending-bar .field:last-child { grid-column: auto; }
 }
 @media (max-width: 26rem) {
   .spending-items .cost { text-align: right; }
+  .sort-label { display: none; }
 }
 /* Wide screens: summary on the left, sorted list on the right */
 @media (min-width: 60rem) {
@@ -537,5 +537,4 @@ body:has(dialog[open]) { overflow: hidden; }
   .spending-head .stats { grid-template-columns: 1fr; }
   .spending-head .stat { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
   .by-category .bar-rows { max-height: none; }
-  .fab { right: max(1rem, calc(50% - 31rem + 1rem)); }
 }

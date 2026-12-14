@@ -180,7 +180,8 @@
               <label class="field">
                 <span>Repeat</span>
                 <select name="cadence">
-                  <option value="1">Monthly</option>
+                  <option value="none">None</option>
+                  <option value="1" selected>Monthly</option>
                   <option value="12">Yearly</option>
                   <option value="custom">Every… months</option>
                 </select>
@@ -189,10 +190,14 @@
                 <span>Months</span>
                 <input name="customMonths" type="number" min="1" step="1" inputmode="numeric" value="3" data-limit="months">
               </label>
+              <label class="field" data-role="once-field" hidden>
+                <span>Month</span>
+                <input name="onceMonth" type="month" pattern="\d{4}-\d{2}" placeholder="YYYY-MM" autocomplete="off" required disabled>
+              </label>
             </div>
             <details class="more">
               <summary>More options</summary>
-              <div class="pair">
+              <div class="pair" data-role="period-fields">
                 <label class="field">
                   <span>From</span>
                   <input name="startMonth" type="month" pattern="\d{4}-\d{2}" placeholder="YYYY-MM" autocomplete="off">
@@ -242,7 +247,8 @@
               <label class="field">
                 <span>Repeat</span>
                 <select name="cadence">
-                  <option value="1">Monthly</option>
+                  <option value="none">None</option>
+                  <option value="1" selected>Monthly</option>
                   <option value="12">Yearly</option>
                   <option value="custom">Every… months</option>
                 </select>
@@ -251,10 +257,14 @@
                 <span>Months</span>
                 <input name="customMonths" type="number" min="1" step="1" inputmode="numeric" value="3" data-limit="months">
               </label>
+              <label class="field" data-role="once-field" hidden>
+                <span>Month</span>
+                <input name="onceMonth" type="month" pattern="\d{4}-\d{2}" placeholder="YYYY-MM" autocomplete="off" required disabled>
+              </label>
             </div>
             <details class="more">
               <summary>More options</summary>
-              <div class="pair">
+              <div class="pair" data-role="period-fields">
                 <label class="field">
                   <span>From</span>
                   <input name="startMonth" type="month" pattern="\d{4}-\d{2}" placeholder="YYYY-MM" autocomplete="off">

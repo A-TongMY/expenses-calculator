@@ -8,13 +8,14 @@ import { setupHouses } from "./houses.js";
 import { setupRenovation } from "./renovation-ui.js";
 import { renovationDate } from "./renovation-calendar.js";
 import { createSaveQueue } from "./persistence.js";
-import { cadenceLabel, currentMonth, money, monthLabel, periodLabel, range } from "./format.js";
+import { currentMonth, money, monthLabel, periodLabel, range, repeatLabel } from "./format.js";
 import {
   MAX_AMOUNT,
   MAX_EVERY_MONTHS,
   MAX_ITEMS,
   MAX_NAME_LENGTH,
   isMonth,
+  isOneTime,
   isValidCommitment,
   isValidLifestyle,
 } from "./rules.js";
@@ -171,21 +172,21 @@ const SECTIONS = {
     amountFields: ["amount"],
     isValid: isValidCommitment,
     detail: (item) =>
-      [`${money.format(item.amount)} ${cadenceLabel(item.everyMonths)}`, periodLabel(item)]
+      [`${money.format(item.amount)} ${repeatLabel(item)}`, periodLabel(item)]
         .filter(Boolean)
         .join(" · "),
-    cost: (item) => `${money.format(monthlyCost(item))} /mo`,
+    cost: (item) => `${money.format(monthlyCost(item))}${isOneTime(item) ? "" : " /mo"}`,
   },
   lifestyle: {
     amountFields: ["low", "high"],
     isValid: isValidLifestyle,
     detail: (item) =>
-      [`${range(item.low, item.high)} ${cadenceLabel(item.everyMonths)}`, periodLabel(item)]
+      [`${range(item.low, item.high)} ${repeatLabel(item)}`, periodLabel(item)]
         .filter(Boolean)
         .join(" · "),
     cost: (item) => {
       const cost = lifestyleMonthlyCost(item);
-      return `${range(cost.low, cost.high)} /mo`;
+      return `${range(cost.low, cost.high)}${isOneTime(item) ? "" : " /mo"}`;
     },
     checkForm: (field) => {
       const lowAboveHigh =
@@ -195,7 +196,30 @@ const SECTIONS = {
   },
 };
 
+// Repeat "None" is a one-time expense: it shows a single Month field instead of From/Until.
+function syncRepeatFields(form) {
+  const field = (name) => form.elements.namedItem(name);
+  const mode = field("cadence").value;
+  const custom = mode === "custom";
+  const once = mode === "none";
+  form.querySelector('[data-role="custom-field"]').hidden = !custom;
+  field("customMonths").disabled = !custom;
+  form.querySelector('[data-role="once-field"]').hidden = !once;
+  field("onceMonth").disabled = !once;
+  form.querySelector('[data-role="period-fields"]').hidden = once;
+  field("startMonth").disabled = once;
+  field("endMonth").disabled = once;
+  for (const panel of form.querySelectorAll("details.more")) {
+    panel.hidden = once && !panel.querySelector('input[type="checkbox"]');
+  }
+  if (once && !field("onceMonth").value) field("onceMonth").value = currentMonth();
+}
+
 function checkMonths(field) {
+  const onceMonth = field("onceMonth");
+  onceMonth.setCustomValidity(
+    onceMonth.value && !isMonth(onceMonth.value) ? "Use the format YYYY-MM, for example 2027-03." : "",
+  );
   const start = field("startMonth");
   const end = field("endMonth");
   for (const input of [start, end]) {
@@ -229,8 +253,7 @@ function createSection(root, key, config) {
     closeEdit();
     addForm.reset();
     for (const control of addForm.elements) control.setCustomValidity("");
-    addForm.querySelector('[data-role="custom-field"]').hidden = true;
-    addForm.elements.namedItem("customMonths").disabled = true;
+    syncRepeatFields(addForm);
   }
 
   function startEdit(id) {
@@ -242,10 +265,14 @@ function createSection(root, key, config) {
     const field = (name) => editForm.elements.namedItem(name);
     field("name").value = item.name;
     for (const amountField of config.amountFields) field(amountField).value = item[amountField];
-    field("startMonth").value = item.startMonth ?? "";
-    field("endMonth").value = item.endMonth ?? "";
+    const once = isOneTime(item);
+    field("startMonth").value = once ? "" : item.startMonth ?? "";
+    field("endMonth").value = once ? "" : item.endMonth ?? "";
     if (config.scenarios) field("scenario").checked = Boolean(item.scenario);
-    if (item.everyMonths === 1 || item.everyMonths === 12) {
+    if (once) {
+      field("cadence").value = "none";
+      field("onceMonth").value = item.startMonth;
+    } else if (item.everyMonths === 1 || item.everyMonths === 12) {
       field("cadence").value = String(item.everyMonths);
     } else {
       field("cadence").value = "custom";
@@ -363,11 +390,7 @@ function createSection(root, key, config) {
   function bindForm(form, id = null) {
     const field = (name) => form.elements.namedItem(name);
     revealInvalid(form);
-    const syncCustomField = () => {
-      const custom = field("cadence").value === "custom";
-      form.querySelector('[data-role="custom-field"]').hidden = !custom;
-      field("customMonths").disabled = !custom;
-    };
+    const syncCustomField = () => syncRepeatFields(form);
     field("cadence").addEventListener("change", syncCustomField);
     form.addEventListener("input", () => {
       for (const control of form.elements) control.setCustomValidity("");
@@ -386,14 +409,17 @@ function createSection(root, key, config) {
       config.checkForm?.(field);
       if (!form.reportValidity()) return;
 
-      const months = Object.fromEntries(
-        ["startMonth", "endMonth"].map((name) => [name, field(name).value]).filter(([, value]) => value),
-      );
+      const once = field("cadence").value === "none";
+      const months = once
+        ? { startMonth: field("onceMonth").value, endMonth: field("onceMonth").value }
+        : Object.fromEntries(
+            ["startMonth", "endMonth"].map((name) => [name, field(name).value]).filter(([, value]) => value),
+          );
       const item = {
         id: id ?? newId(),
         name: field("name").value.trim(),
         ...Object.fromEntries(config.amountFields.map((name) => [name, Number(field(name).value)])),
-        everyMonths: Number(field("cadence").value === "custom" ? field("customMonths").value : field("cadence").value),
+        everyMonths: once ? 1 : Number(field("cadence").value === "custom" ? field("customMonths").value : field("cadence").value),
         ...months,
       };
       if (config.scenarios && field("scenario").checked) {

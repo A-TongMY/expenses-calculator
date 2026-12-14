@@ -37,6 +37,10 @@ const isPeriod = ({ startMonth, endMonth }) =>
   (endMonth === undefined || isMonth(endMonth)) &&
   (startMonth === undefined || endMonth === undefined || startMonth <= endMonth);
 
+// An expense with Repeat set to None is stored as a single month: it counts in full in that month only.
+export const isOneTime = ({ everyMonths, startMonth, endMonth }) =>
+  everyMonths === 1 && startMonth !== undefined && startMonth === endMonth;
+
 const isScenario = (scenario) =>
   scenario === undefined || typeof scenario?.on === "boolean";
 

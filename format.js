@@ -1,4 +1,4 @@
-import { isDate } from "./rules.js";
+import { isDate, isOneTime } from "./rules.js";
 
 export const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
 
@@ -40,7 +40,10 @@ export const cadenceLabel = (everyMonths) => {
   return `every ${everyMonths} months`;
 };
 
+export const repeatLabel = (item) => (isOneTime(item) ? "one-time" : cadenceLabel(item.everyMonths));
+
 export const periodLabel = ({ startMonth, endMonth }) => {
+  if (startMonth && startMonth === endMonth) return monthLabel(startMonth);
   if (startMonth && endMonth) return `${monthLabel(startMonth)} – ${monthLabel(endMonth)}`;
   if (startMonth) return `from ${monthLabel(startMonth)}`;
   if (endMonth) return `until ${monthLabel(endMonth)}`;

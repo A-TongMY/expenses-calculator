@@ -11,6 +11,7 @@ export const PUBLIC_FILES = Object.freeze([
   "spending.js",
   "spending-ui.js",
   "spending-summary.js",
+  "swipe.js",
   "renovation-calendar.js",
   "renovation.js",
   "renovation-ui.js",

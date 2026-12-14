@@ -39,6 +39,7 @@ const publicFiles = {
   "/spending.js": /^text\/javascript/,
   "/spending-ui.js": /^text\/javascript/,
   "/spending-summary.js": /^text\/javascript/,
+  "/swipe.js": /^text\/javascript/,
   "/loan.js": /^text\/javascript/,
   "/houses.js": /^text\/javascript/,
   "/ui.js": /^text\/javascript/,

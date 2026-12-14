@@ -16,6 +16,7 @@ test("publishes only the browser asset allowlist", async (t) => {
   assert.ok(PUBLIC_FILES.includes("spending.js"));
   assert.ok(PUBLIC_FILES.includes("spending-ui.js"));
   assert.ok(PUBLIC_FILES.includes("spending-summary.js"));
+  assert.ok(PUBLIC_FILES.includes("swipe.js"));
   assert.ok(!PUBLIC_FILES.includes("checkins.js"));
 
   const root = await mkdtemp(join(tmpdir(), "expenses-source-"));

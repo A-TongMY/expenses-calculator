@@ -30,7 +30,33 @@ let nextId = 0;
 const byId = (id) => document.getElementById(id);
 const field = (name) => byId("spending-form").elements.namedItem(name);
 const click = (selector) => document.querySelector(selector).click();
-const inlineSpending = () => byId("spending-list").querySelector("form");
+const withConfirm = (answer, operation) => {
+  const original = window.confirm;
+  window.confirm = () => answer;
+  try { operation(); } finally { window.confirm = original; }
+};
+const sheet = () => byId("spending-dialog");
+const chip = (id) => byId("spending-categories").querySelector(`input[value="${id}"]`);
+const rows = () => [...byId("spending-list").children];
+const rowNames = () => rows().filter((row) => !row.matches(".group-row")).map((row) => row.querySelector(".name").textContent);
+const openAdd = () => {
+  click("#spending-add");
+  assert(sheet().open, "The add button did not open the sheet");
+};
+const swipe = (node, dx, dy = 0) => {
+  const touch = (x, y) => new Touch({ identifier: 1, target: node, clientX: x, clientY: y });
+  const event = (type, x, y) => new TouchEvent(type, {
+    bubbles: true, cancelable: true,
+    touches: type === "touchend" ? [] : [touch(x, y)], changedTouches: [touch(x, y)],
+  });
+  node.dispatchEvent(event("touchstart", 200, 200));
+  node.dispatchEvent(event("touchend", 200 + dx, 200 + dy));
+};
+const previousMonth = (month) => {
+  const [year, number] = month.split("-").map(Number);
+  const date = new Date(year, number - 2, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+};
 const noEntryFocus = (doc = document) =>
   !doc.activeElement.matches("input,select,textarea");
 
@@ -43,6 +69,7 @@ function showPage(name) {
 function reset(name = "spending") {
   document.body.innerHTML = markup;
   document.body.style.fontSize = "";
+  localStorage.removeItem("expenses-calculator:spending-sort");
   byId("signed-in-shell").hidden = false;
   byId("startup-panel").hidden = true;
   showPage(name);
@@ -83,195 +110,239 @@ async function test(name, operation) {
 }
 
 await test("Spending date and month fields use app sizing instead of native themed boxes", () => {
+  openAdd();
   for (const control of [field("date"), byId("spending-month")]) {
     const style = getComputedStyle(control);
     assert(style.appearance === "none", `${control.type} retains browser-native themed sizing`);
     assert(style.display === "block", `${control.type} retains inline baseline spacing`);
     const rect = control.getBoundingClientRect();
-    const amount = field("amount").getBoundingClientRect();
-    assert(Math.abs(rect.height - amount.height) <= 1, `${control.type} height differs from Amount`);
+    const reference = (control === field("date") ? field("amount") : byId("spending-category-filter")).getBoundingClientRect();
+    assert(Math.abs(rect.height - reference.height) <= 1, `${control.type} height differs from its neighbour`);
     const container = control.parentElement.getBoundingClientRect();
     assert(Math.abs(rect.width - container.width) <= 1, `${control.type} does not fit its field`);
   }
 });
 
+await test("the add button opens a sheet that lists every category, newest-used first", () => {
+  state.spending.push({ id: "fuel1", date: "2099-01-01", categoryId: "fuel", amount: 1, description: "Later fuel" });
+  spending.render();
+  openAdd();
+  const names = [...byId("spending-categories").querySelectorAll("span")].map((node) => node.textContent);
+  assert(names.join() === "Fuel,Food", `Category chips are ${names.join()}`);
+  assert(chip("fuel").checked, "The most recently used category is not preselected");
+});
+
 await test("Spending retains the selected date when saving an entry", () => {
+  openAdd();
   field("date").value = "2024-02-29";
   field("amount").value = "23.45";
   field("description").value = "Leap day";
   byId("spending-form").requestSubmit();
   assert(state.spending.length === 2, "Date styling prevented submitting the entry");
   assert(state.spending[1].date === "2024-02-29", "Selected date changed during submission");
+  assert(!sheet().open, "The sheet stayed open after Add");
 });
 
-await test("adding Spending preserves accounting without reopening an input keyboard", () => {
-  field("categoryId").value = "fuel";
+await test("adding Spending with a tapped category and no note uses the category name", () => {
+  openAdd();
+  chip("fuel").click();
   field("amount").value = "23.45";
-  field("description").value = "Fuel stop";
   byId("spending-form").requestSubmit();
-  assert(state.spending.length === 2 && state.spending[1].amount === 23.45, "Entry was not added correctly");
-  assert(state.spending[1].categoryId === "fuel", "Selected category changed");
-  assert(field("categoryId").value === "fuel" && field("amount").value === "", "Next-entry defaults changed");
-  assert(noEntryFocus(), "Add reopens an input keyboard");
+  const added = state.spending[1];
+  assert(added.amount === 23.45 && added.categoryId === "fuel", "Entry was not added correctly");
+  assert(added.description === "Fuel", `Blank note became "${added.description}"`);
+  assert(document.activeElement === byId("spending-add"), "Focus did not return to the add button");
 });
 
-await test("editing Spending opens at the row and preserves the Add draft", () => {
-  field("description").value = "New entry draft";
-  field("amount").value = "98";
-  click('#spending-list [aria-label="Edit Lunch"]');
-  assert(inlineSpending(), "Edit did not open inside the Spending row");
-  assert(inlineSpending().elements.namedItem("amount").value === "12.34", "Edit did not load the entry");
-  assert(field("description").value === "New entry draft" && field("amount").value === "98", "Edit overwrote the Add draft");
-  assert(noEntryFocus(), "Edit automatically opened an input keyboard");
+await test("Add & next keeps the sheet open on the same category and date", () => {
+  openAdd();
+  chip("fuel").click();
+  field("date").value = "2024-02-29";
+  field("amount").value = "10";
+  field("description").value = "First";
+  byId("spending-again").click();
+  assert(sheet().open && state.spending.length === 2, "Add & next closed the sheet or did not save");
+  assert(chip("fuel").checked && field("date").value === "2024-02-29", "Next-entry defaults changed");
+  assert(field("amount").value === "" && field("description").value === "", "Amount or note was not cleared");
+  assert(document.activeElement === field("amount"), "Amount is not focused for the next entry");
 });
 
-await test("updating Spending saves locally without jumping to Add", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  assert(inlineSpending(), "Inline Spending editor is missing");
-  inlineSpending().elements.namedItem("amount").value = "34.56";
-  inlineSpending().requestSubmit();
-  assert(state.spending.length === 1 && state.spending[0].amount === 34.56, "Update changed accounting behavior");
-  assert(!inlineSpending() && noEntryFocus(), "Update left an input focused");
-  assert(byId("spending-list").textContent.includes("Entry updated"), "Update feedback is not local to the list");
-});
-
-await test("cancelling Spending leaves saved data and the Add draft unchanged", () => {
-  field("description").value = "Add draft";
-  click('#spending-list [aria-label="Edit Lunch"]');
-  assert(inlineSpending(), "Inline Spending editor is missing");
-  inlineSpending().elements.namedItem("amount").value = "99";
-  const confirm = window.confirm;
-  window.confirm = () => true;
-  try { inlineSpending().querySelector('[data-action="cancel"]').click(); }
-  finally { window.confirm = confirm; }
-  assert(state.spending[0].amount === 12.34, "Cancel changed saved data");
-  assert(field("description").value === "Add draft", "Cancel changed the Add draft");
-  assert(noEntryFocus(), "Cancel reopened an input keyboard");
-});
-
-await test("deleting Spending leaves the next-entry form usable without calendar activation", () => {
-  const confirm = window.confirm;
-  window.confirm = () => true;
-  try { click('#spending-list [aria-label="Delete Lunch"]'); }
-  finally { window.confirm = confirm; }
-  assert(state.spending.length === 0, "Delete did not remove the entry");
-  assert(noEntryFocus(), "Delete reopened an input keyboard");
-});
-
-await test("Spending inline draft survives rerender and rejected discard", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
-  assert(form, "Inline Spending editor is missing");
-  const description = form.elements.namedItem("description");
-  description.value = "Unfinished edit";
-  description.focus();
-  description.setSelectionRange(4, 4);
+await test("categories not active in the chosen month are disabled in the sheet", () => {
+  state.lifestyle[1].endMonth = "2020-12";
   spending.render();
-  assert(inlineSpending() === form && document.activeElement === description && description.selectionStart === 4, "Rerender disrupted the inline editor");
-  const confirm = window.confirm;
-  window.confirm = () => false;
-  try { form.querySelector('[data-action="cancel"]').click(); }
-  finally { window.confirm = confirm; }
-  assert(inlineSpending() === form && description.value === "Unfinished edit", "Rejected discard lost the draft");
+  openAdd();
+  field("date").value = "2021-03-01";
+  field("date").dispatchEvent(new Event("input", { bubbles: true }));
+  assert(chip("fuel").disabled, "An inactive category can still be picked");
+  field("date").value = "2020-12-01";
+  field("date").dispatchEvent(new Event("input", { bubbles: true }));
+  assert(!chip("fuel").disabled, "The category was not re-enabled for an active month");
 });
-await test("Spending rerender preserves options, selection, draft text, focus and caret", () => {
-  field("categoryId").value = "fuel";
-  const option = field("categoryId").options[0];
-  const filterOption = byId("spending-category-filter").options[0];
+
+await test("editing Spending opens the sheet with the entry and saves in place", () => {
+  click('#spending-list [aria-label="Edit Lunch"]');
+  assert(sheet().open && byId("spending-sheet-title").textContent === "Edit spending", "Edit did not open the sheet");
+  assert(field("amount").value === "12.34" && chip("food").checked, "Edit did not load the entry");
+  assert(byId("spending-again").hidden, "Add & next is offered while editing");
+  field("amount").value = "34.56";
+  byId("spending-form").requestSubmit();
+  assert(state.spending.length === 1 && state.spending[0].amount === 34.56, "Update changed accounting behavior");
+  assert(!sheet().open && byId("spending-message").textContent.includes("Entry updated"), "Update feedback is missing");
+});
+
+await test("cancelling Spending asks before discarding changes and leaves saved data alone", () => {
+  click('#spending-list [aria-label="Edit Lunch"]');
+  field("amount").value = "99";
+  withConfirm(false, () => click("#spending-cancel"));
+  assert(sheet().open && field("amount").value === "99", "A rejected discard lost the draft");
+  withConfirm(true, () => click("#spending-cancel"));
+  assert(!sheet().open && state.spending[0].amount === 12.34, "Cancel changed saved data");
+});
+
+await test("an unchanged sheet closes without a prompt", () => {
+  openAdd();
+  let asked = false;
+  const original = window.confirm;
+  window.confirm = () => { asked = true; return true; };
+  try { click("#spending-cancel"); } finally { window.confirm = original; }
+  assert(!sheet().open && !asked, "An untouched sheet asked to discard");
+});
+
+await test("deleting Spending removes the entry from the list", () => {
+  withConfirm(true, () => click('#spending-list [aria-label="Delete Lunch"]'));
+  assert(state.spending.length === 0, "Delete did not remove the entry");
+  assert(byId("spending-empty").hidden === false, "The empty message is missing");
+});
+
+await test("Spending rerender keeps the open sheet's draft, focus and caret", () => {
+  openAdd();
+  chip("fuel").click();
   field("amount").value = "12.34";
   field("description").value = "Unfinished description";
   field("description").focus();
   field("description").setSelectionRange(5, 5);
+  const food = chip("food");
+  const filterOption = byId("spending-category-filter").options[0];
   spending.render();
-  assert(field("categoryId").options[0] === option, "Unchanged entry dropdown was rebuilt");
+  assert(chip("food") === food, "Unchanged category chips were rebuilt");
   assert(byId("spending-category-filter").options[0] === filterOption, "Unchanged filter dropdown was rebuilt");
-  assert(field("categoryId").value === "fuel" && field("amount").value === "12.34", "Draft values changed");
+  assert(chip("fuel").checked && field("amount").value === "12.34", "Draft values changed");
   assert(document.activeElement === field("description") && field("description").selectionStart === 5, "Draft focus/caret moved");
 });
 
-await test("Spending save stays at the current scroll position", () => {
-  const spacer = document.createElement("div");
-  spacer.style.height = "1800px";
-  byId("spending-form").before(spacer);
-  window.scrollTo(0, 1100);
-  const before = window.scrollY;
-  assert(before > 0, "Scroll fixture did not scroll");
-  field("amount").value = "45.67";
-  field("description").value = "No jump";
+await test("an invalid entry stays in the sheet and saves nothing", () => {
+  openAdd();
+  field("amount").value = "5";
+  chip("food").checked = false;
+  chip("fuel").checked = false;
   byId("spending-form").requestSubmit();
-  assert(Math.abs(window.scrollY - before) <= 1, "Add scrolled away from the completed action");
+  assert(sheet().open && state.spending.length === 1, "A category-less entry was saved or the sheet closed");
 });
 
-await test("invalid inline Spending remains editable without changing saved data", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
-  form.elements.namedItem("description").value = "   ";
-  form.requestSubmit();
-  assert(inlineSpending() === form && state.spending[0].description === "Lunch", "Invalid inline entry changed saved data or closed");
-  assert(!form.elements.namedItem("description").validity.valid, "Invalid description was not identified locally");
-});
-
-await test("Spending edit outside filters reports success locally without focusing Add", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
-  form.elements.namedItem("date").value = "2024-02-29";
-  form.requestSubmit();
-  assert(state.spending[0].date === "2024-02-29", "Date update was not saved");
-  assert(byId("spending-list").textContent.includes("outside these filters"), "Filtered-out save lacks local confirmation");
-  assert(noEntryFocus(), "Filtered-out update focused the Add form");
-});
-
-await test("Spending rejects a filter change that would discard a dirty inline editor", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
-  form.elements.namedItem("amount").value = "77";
-  const month = byId("spending-month");
-  const previous = month.value;
-  const confirm = window.confirm;
-  window.confirm = () => false;
-  try {
-    month.value = "2024-02";
-    month.dispatchEvent(new Event("change"));
-  } finally { window.confirm = confirm; }
-  assert(month.value === previous && inlineSpending() === form, "Rejected filter change lost the inline draft");
-});
-
-await test("Spending switching editors respects discard confirmation", () => {
-  state.spending.push({ id: "second", date: currentDate(), categoryId: "food", amount: 5, description: "Second" });
-  spending.render();
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
-  form.elements.namedItem("amount").value = "77";
-  const confirm = window.confirm;
-  window.confirm = () => false;
-  try { click('#spending-list [aria-label="Edit Second"]'); }
-  finally { window.confirm = confirm; }
-  assert(inlineSpending() === form && form.elements.namedItem("amount").value === "77", "Switch discarded the draft without permission");
-});
-
-await test("category renames update Spending choices without changing a valid selection", () => {
-  field("categoryId").value = "fuel";
+await test("category renames update the chips, the list and the filter", () => {
   state.lifestyle[1].name = "Updated fuel";
-  spending.render();
-  assert(field("categoryId").value === "fuel", "Rename lost category selection");
-  assert(field("categoryId").selectedOptions[0].textContent === "Updated fuel", "Rename was not reflected");
-});
-
-await test("category rename updates the displayed category around a retained Spending editor", () => {
-  click('#spending-list [aria-label="Edit Lunch"]');
-  const form = inlineSpending();
   state.lifestyle[0].name = "Updated food";
   spending.render();
-  assert(byId("spending-list").querySelector(".detail").textContent.includes("Updated food"), "Retained row shows an outdated category name");
-  assert(inlineSpending() === form, "Updating the category label replaced the editor");
+  openAdd();
+  chip("fuel").click();
+  assert(chip("fuel").nextElementSibling.textContent === "Updated fuel", "Rename was not reflected in the chips");
+  assert(chip("fuel").checked, "Rename lost the category selection");
+  assert(byId("spending-list").querySelector(".detail").textContent.includes("Updated food"), "The list shows an outdated category name");
+});
+
+const seedMonth = () => {
+  const month = currentMonth();
+  state.spending = [
+    { id: "a", date: `${month}-01`, categoryId: "food", amount: 50, description: "Alpha" },
+    { id: "b", date: `${month}-02`, categoryId: "fuel", amount: 20, description: "Beta" },
+    { id: "c", date: `${month}-02`, categoryId: "food", amount: 5, description: "Gamma" },
+  ];
+  spending.render();
+};
+const sortButton = (key) => document.querySelector(`.sort-btn[data-sort="${key}"]`);
+
+await test("Spending sorts by date with a subtotal per day, newest first, and flips on a second tap", () => {
+  seedMonth();
+  const groups = () => rows().filter((row) => row.matches(".group-row")).map((row) => row.textContent);
+  assert(groups().length === 2 && groups()[0].includes("25.00") && groups()[1].includes("50.00"), `Day groups are ${groups().join(" | ")}`);
+  sortButton("date").click();
+  assert(groups()[0].includes("50.00"), "A second tap did not reverse the date order");
+  assert(sortButton("date").dataset.direction === "asc", "The active sort does not show its direction");
+});
+
+await test("Spending sorts by amount as one flat list and by category with subtotals", () => {
+  seedMonth();
+  sortButton("amount").click();
+  assert(rowNames().join() === "Alpha,Beta,Gamma" && !rows().some((row) => row.matches(".group-row")), `Amount order is ${rowNames().join()}`);
+  sortButton("amount").click();
+  assert(rowNames().join() === "Gamma,Beta,Alpha", "A second tap did not make Amount ascending");
+  sortButton("category").click();
+  const groups = rows().filter((row) => row.matches(".group-row")).map((row) => row.textContent);
+  assert(groups.length === 2 && groups[0].startsWith("Updated food") === false && groups[0].includes("Food") && groups[0].includes("55.00"), `Category groups are ${groups.join(" | ")}`);
+  assert(JSON.parse(localStorage.getItem("expenses-calculator:spending-sort")).key === "category", "The sort choice was not remembered");
+});
+
+await test("the list scrolls on its own while the summary stays in view", () => {
+  const month = currentMonth();
+  state.spending = Array.from({ length: 80 }, (_, index) => ({
+    id: `bulk${index}`, date: `${month}-${String((index % 27) + 1).padStart(2, "0")}`,
+    categoryId: "food", amount: index + 1, description: `Entry ${index}`,
+  }));
+  spending.render();
+  const scroller = byId("spending-scroll");
+  assert(scroller.scrollHeight > scroller.clientHeight + 200, "The list does not have its own scroll area");
+  const top = byId("spending-summary").getBoundingClientRect().top;
+  scroller.scrollTop = 600;
+  assert(scroller.scrollTop > 0, "The list did not scroll");
+  assert(byId("spending-summary").getBoundingClientRect().top === top && window.scrollY === 0, "Scrolling the list moved the summary or the page");
+  assert(document.documentElement.scrollHeight <= innerHeight + 24, "The page itself still scrolls");
+  const addRect = byId("spending-add").getBoundingClientRect();
+  assert(addRect.bottom <= innerHeight && addRect.top >= 0, "The add button is not on screen");
+});
+
+await test("the month arrows move the list a month at a time", () => {
+  seedMonth();
+  const month = byId("spending-month");
+  const current = month.value;
+  click("#spending-prev");
+  assert(month.value === previousMonth(current), "Previous month did not move back");
+  assert(rowNames().length === 0 && byId("spending-empty").hidden === false, "The previous month shows the wrong entries");
+  click("#spending-next");
+  assert(month.value === current && rowNames().length === 3, "Next month did not return");
+});
+
+await test("swiping the list changes the month, but a short or mostly vertical drag does not", () => {
+  seedMonth();
+  const month = byId("spending-month");
+  const current = month.value;
+  const shell = byId("spending-shell");
+  swipe(shell, 30);
+  swipe(shell, 80, 90);
+  assert(month.value === current, "A short or vertical drag changed the month");
+  swipe(shell, 90);
+  assert(month.value === previousMonth(current), "Swiping right did not go back a month");
+  swipe(shell, -90);
+  assert(month.value === current, "Swiping left did not go forward a month");
+});
+
+await test("swiping the add sheet moves the entry's month, and the edit sheet ignores swipes", () => {
+  seedMonth();
+  openAdd();
+  field("date").value = "2024-03-31";
+  field("date").dispatchEvent(new Event("input", { bubbles: true }));
+  swipe(byId("spending-sheet-title"), 90);
+  assert(field("date").value === "2024-02-29" || field("date").value === "2024-04-30", `Swipe left produced ${field("date").value}`);
+  assert(byId("spending-month").value === currentMonth(), "Swiping the sheet moved the list behind it");
+  withConfirm(true, () => click("#spending-cancel"));
+  click('#spending-list [aria-label="Edit Alpha"]');
+  const before = field("date").value;
+  swipe(byId("spending-sheet-title"), -90);
+  assert(field("date").value === before, "A swipe changed the date of a saved entry");
+  click("#spending-sheet-prev");
+  assert(field("date").value !== before, "The header arrows no longer work while editing");
 });
 
 const renovationCard = (id = "cabinets") => byId("renovation-list").querySelector(`li[data-id="${id}"]`);
-const withConfirm = (answer, operation) => {
-  const original = window.confirm;
-  window.confirm = () => answer;
-  try { operation(); } finally { window.confirm = original; }
-};
 
 await test("Renovation overview shows Budget, Actual cost, Paid and Outstanding, and Due only above zero", () => {
   showPage("renovation");
@@ -610,7 +681,8 @@ await test("real-app inline edits across all modules reach the saved account sna
   expense.requestSubmit();
   await go("spending");
   doc.querySelector('[aria-label="Edit Lunch"]').click();
-  const spending = doc.querySelector("#spending-list form");
+  const spending = doc.getElementById("spending-form");
+  assert(doc.getElementById("spending-dialog").open, "Spending edit did not open the sheet");
   spending.elements.namedItem("amount").value = "56.78";
   spending.requestSubmit();
   await go("houses");
@@ -645,6 +717,8 @@ await test("in-page actions on every module are labelled icon buttons, Add forms
   doc.querySelector('#renovation-list [aria-label="Edit Cabinets"]').click();
   for (const page of ["expenses", "spending", "houses", "renovation"]) {
     for (const action of doc.getElementById(`page-${page}`).querySelectorAll("button")) {
+      // Spending's sort choices and sheet actions carry words on purpose: "Date / Category / Amount" and "Add & next" are unclear as icons.
+      if (page === "spending" && (action.matches(".sort-btn") || action.closest(".sheet-actions, .date-row"))) continue;
       const label = action.getAttribute("aria-label");
       assert(label && action.title && action.textContent.trim() === "" && action.querySelector("svg.icon"),
         `${page}: button "${action.textContent.trim() || label}" is not a labelled icon button`);
@@ -652,12 +726,17 @@ await test("in-page actions on every module are labelled icon buttons, Add forms
   }
   const submitLabel = (form) => form.querySelector('[type="submit"]').getAttribute("aria-label");
   for (const form of [
-    doc.querySelector('[data-kind="commitments"] [data-role="add"] form'), doc.getElementById("spending-form"),
+    doc.querySelector('[data-kind="commitments"] [data-role="add"] form'),
     doc.getElementById("house-form"), doc.getElementById("renovation-item-form"),
   ]) assert(submitLabel(form) === "Add", `${form.id || "Expense"} Add submit is labelled ${submitLabel(form)}`);
-  for (const selector of ['[data-kind="commitments"] .items form', "#spending-list form", "#house-list form", "#renovation-list form"]) {
+  for (const selector of ['[data-kind="commitments"] .items form', "#spending-form", "#house-list form", "#renovation-list form"]) {
     assert(submitLabel(doc.querySelector(selector)) === "Save", `${selector} submit is not labelled Save`);
   }
+  // Spending uses one sheet for both: Save while editing (open above), Add for a new entry.
+  doc.getElementById("spending-cancel").click();
+  doc.getElementById("spending-add").click();
+  assert(submitLabel(doc.getElementById("spending-form")) === "Add", "The new-entry sheet submit is not labelled Add");
+  doc.getElementById("spending-cancel").click();
   for (const id of ["export-button", "import-button", "logout-button"]) {
     assert(doc.getElementById(id).textContent.trim() !== "", `${id} lost its text`);
   }

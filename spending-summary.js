@@ -2,7 +2,8 @@ import { meterBar } from "./charts.js";
 import { money } from "./format.js";
 import { el } from "./ui.js";
 
-export function renderSpendingSummary(root, report) {
+// compact keeps the figures on one line and tucks the category bars behind a toggle (the Spending page).
+export function renderSpendingSummary(root, report, { compact = false } = {}) {
   const stats = el("dl", "stats");
   for (const [label, value] of [
     ["Recorded", money.format(report.total)],
@@ -13,9 +14,14 @@ export function renderSpendingSummary(root, report) {
     tile.append(el("dt", "", label), el("dd", "", value));
     stats.append(tile);
   }
-  const chart = el("section", "card");
+  // Open by default where the summary has its own column; otherwise tucked away until asked for.
+  const wasOpen = root.querySelector("details.by-category")?.open ?? matchMedia("(min-width: 60rem)").matches;
+  const chart = el(compact ? "details" : "section", compact ? "by-category" : "card");
   chart.setAttribute("aria-label", "Spending by category");
-  chart.append(el("h3", "", "By category"));
+  if (compact) {
+    chart.open = wasOpen;
+    chart.append(el("summary", "", "By category"));
+  } else chart.append(el("h3", "", "By category"));
   if (report.categories.length === 0) {
     chart.append(el("p", "empty", "No spending this month"));
   } else {

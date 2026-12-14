@@ -451,11 +451,20 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .spending-items .cost { align-self: center; }
 .spending-items .actions { align-self: center; }
+/* Group headers are bands that span the card; entries underneath are quieter, so the two never blur together. */
 .items li.group-row {
-  display: flex; justify-content: space-between; gap: 0.75rem; position: sticky; top: 0; z-index: 1;
-  background: var(--surface); padding: 0.5rem 0 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted);
+  display: flex; align-items: baseline; gap: 0.5rem; position: sticky; top: 0; z-index: 1;
+  margin-inline: -0.85rem; padding: 0.5rem 0.85rem; background: var(--surface-2); color: var(--text);
+  border-block: 1px solid var(--border);
 }
-.group-row .total { font-variant-numeric: tabular-nums; }
+.items li.group-row:not(:first-child) { margin-top: 0.6rem; }
+.group-row .label { font-weight: 700; }
+.group-row .count { margin-right: auto; color: var(--muted); font-size: 0.8rem; }
+.group-row .total { font-weight: 700; font-variant-numeric: tabular-nums; }
+.spending-items li:not(.group-row) .name { font-weight: 500; font-size: 0.95rem; }
+.spending-items li:not(.group-row) .detail { font-size: 0.8rem; }
+.spending-items li:not(.group-row) .cost { font-size: 0.95rem; }
+.spending-items li:not(.group-row):has(+ .group-row) { border-bottom: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .spending-scroll.slide-next { animation: spending-slide-next 0.2s ease-out; }
   .spending-scroll.slide-prev { animation: spending-slide-prev 0.2s ease-out; }

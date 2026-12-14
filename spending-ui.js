@@ -1,4 +1,4 @@
-import { currentDate, currentMonth, dateLabel, money, monthLabel } from "./format.js";
+import { currentDate, currentMonth, money, monthLabel } from "./format.js";
 import { isActiveIn, monthAt, monthIndex, roundToSen } from "./calc.js";
 import { MAX_AMOUNT, MAX_DESCRIPTION_LENGTH, isDate, isMonth } from "./rules.js";
 import {
@@ -30,6 +30,22 @@ function saveSort(sort) {
   } catch {
     // Storage blocked: the sort simply resets on reload.
   }
+}
+
+// The list always shows one month (named in the header), so dates drop the year: "Thu 24 Dec".
+const dayFormat = new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short" });
+const shortDay = (date) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return dayFormat.format(new Date(year, month - 1, day)).replace(",", "");
+};
+function dayHeading(date) {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const pad = (value) => String(value).padStart(2, "0");
+  const yesterdayDate = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
+  if (date === currentDate()) return `Today · ${shortDay(date)}`;
+  if (date === yesterdayDate) return `Yesterday · ${shortDay(date)}`;
+  return shortDay(date);
 }
 
 export function setupSpending({ getState, commit, newId }) {
@@ -285,8 +301,12 @@ export function setupSpending({ getState, commit, newId }) {
     row.dataset.id = item.id;
     if (item.type === "group") {
       row.className = "group-row";
-      const label = sort.key === "date" ? dateLabel(item.key) : categoryName(item.key);
-      row.append(el("span", "label", label), el("span", "total", money.format(item.total)));
+      const label = sort.key === "date" ? dayHeading(item.key) : categoryName(item.key);
+      row.append(
+        el("span", "label", label),
+        el("span", "count", item.count === 1 ? "1 entry" : `${item.count} entries`),
+        el("span", "total", money.format(item.total)),
+      );
       return row;
     }
     const { entry } = item;
@@ -297,8 +317,8 @@ export function setupSpending({ getState, commit, newId }) {
     );
     const detail = {
       date: categoryName(entry.categoryId),
-      category: dateLabel(entry.date),
-      amount: `${dateLabel(entry.date)} · ${categoryName(entry.categoryId)}`,
+      category: shortDay(entry.date),
+      amount: `${shortDay(entry.date)} · ${categoryName(entry.categoryId)}`,
     }[sort.key];
     row.append(
       el("div", "name", entry.description),
